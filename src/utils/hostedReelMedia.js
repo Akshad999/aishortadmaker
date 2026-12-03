@@ -78,11 +78,11 @@ async function loadShot(data) {
   }
 }
 
-export async function generateHostedShots(reel, presenter, product, firstClip, onStage) {
+export async function generateHostedShots(reel, presenter, product, firstClip, mouth, presenterStyle = 'calm', onStage) {
   const firstSceneLength = reel.scenes[0].end;
   const presenterB64 = photoData(presenter);
   const productB64 = photoData(product);
-  const cacheKey = `${reel.productName}|${presenterB64.slice(0, 64)}|${presenterB64.length}|${productB64.slice(0, 64)}|${productB64.length}`;
+  const cacheKey = `${reel.productName}|${presenterStyle}|${presenterB64.slice(0, 64)}|${presenterB64.length}|${productB64.slice(0, 64)}|${productB64.length}`;
 
   let data = shotCache.get(cacheKey);
   if (data) {
@@ -96,36 +96,40 @@ export async function generateHostedShots(reel, presenter, product, firstClip, o
         presenter: presenterB64,
         product: productB64,
         speech: drivingSpeech(firstClip, firstSceneLength),
+        presenterStyle,
       }),
       signal: AbortSignal.timeout(250000),
     });
     data = await response.json().catch(() => null);
-    if (!response.ok || !data?.presenterVideo || !data?.productVideo) {
-      throw new Error(data?.error || 'The hosted AI video service did not return both clips.');
+    if (!response.ok || (!data?.preservePresenter && !data?.presenterVideo) || !data?.productVideo) {
+      throw new Error(data?.error || 'The hosted AI video service did not return the generated clips.');
     }
     shotCache.set(cacheKey, data);
   }
 
-  const talk = await loadShot(data.presenterVideo);
+  const talk = data.presenterVideo ? await loadShot(data.presenterVideo) : null;
   try {
     const item = await loadShot(data.productVideo);
-    talk.video.playbackRate = Math.max(0.6, (talk.video.duration || driveSeconds) / firstSceneLength);
+    if (talk) {
+      talk.video.playbackRate = Math.max(0.6, (talk.video.duration || driveSeconds) / firstSceneLength);
+    }
     item.video.playbackRate = Math.max(0.55, (item.video.duration || driveSeconds) / (reel.duration - firstSceneLength));
     item.video.loop = true;
     return {
-      presenter: talk.video,
+      presenter: talk ? talk.video : presenter,
       product: item.video,
-      presenterIsVideo: true,
+      presenterIsVideo: Boolean(talk),
       productIsVideo: true,
+      mouth: talk ? null : mouth,
       lipSynced: data.lipSynced === true,
       provider: data.provider || 'huggingface',
       dispose() {
-        talk.dispose();
+        talk?.dispose();
         item.dispose();
       },
     };
   } catch (error) {
-    talk.dispose();
+    talk?.dispose();
     throw error;
   }
 }

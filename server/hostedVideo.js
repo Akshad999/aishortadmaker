@@ -154,13 +154,13 @@ async function generateClipOnHf(client, photoBytes, fileName, prompt, negativePr
   try {
     const uploaded = await client.upload(motionSpace, photoBytes, fileName, 'image/jpeg');
     return await client.generate(motionSpace, 'generate_video', [
-      uploaded, prompt, 4, negativePrompt, 3.5, 1, 1, 42, false,
+      uploaded, prompt, 6, negativePrompt, 3.5, 1, 1, 42, false,
     ]);
   } catch (primaryErr) {
     try {
       const dataUrl = `data:image/jpeg;base64,${photoBytes.toString('base64')}`;
       return await client.generate(backupMotionSpace, 'generate_video', [
-        dataUrl, prompt, 4, negativePrompt, 3.5, 1, 1, 42, false,
+        dataUrl, prompt, 6, negativePrompt, 3.5, 1, 1, 42, false,
       ]);
     } catch (backupErr) {
       try {
@@ -233,12 +233,13 @@ export function registerHostedVideo(app) {
     if (origin && origin !== req.protocol + '://' + req.get('host')) {
       return res.status(403).json({ error: 'Open the video studio from the AdMaker app.' });
     }
-    const { productName, presenter, product, speech } = req.body || {};
+    const { productName, presenter, product, speech, presenterStyle } = req.body || {};
+    const style = presenterStyle === 'friendly' || presenterStyle === 'preserve' ? presenterStyle : 'calm';
     const portrait = parseAsset(presenter, 3 * 1024 * 1024);
     const productPhoto = parseAsset(product, 3 * 1024 * 1024);
     const audio = parseAsset(speech, 700000);
     const isJpeg = (bytes) => bytes?.[0] === 255 && bytes?.[1] === 216;
-    if (!isJpeg(portrait) || !isJpeg(productPhoto) || audio?.toString('ascii', 0, 4) !== 'RIFF'
+    if ((style !== 'preserve' && !isJpeg(portrait)) || !isJpeg(productPhoto) || audio?.toString('ascii', 0, 4) !== 'RIFF'
       || typeof productName !== 'string' || !productName.trim() || productName.length > 120) {
       return res.status(400).json({ error: 'Enter a product name and add two valid photos and a voiceover.' });
     }
@@ -254,10 +255,12 @@ export function registerHostedVideo(app) {
     active = true;
 
     try {
-      const presenterPrompt = 'Natural live-action presenter looking into the camera while speaking an enthusiastic short product ad. Subtle hand gestures enter the frame, visible lip movement as they speak, natural blinking and small head movements, identity stable, medium close-up with soft light, no other people.';
-      const presenterNeg = 'static, still photo, frozen mouth, talking puppet, distorted face, altered identity, text';
-      const productPrompt = `Cinematic commercial close-up of the reference product, ${productName.trim()}. A slow tracking camera moves around the object and reveals its shape from a new perspective. Moving highlights. Faithful shape, colors and materials.`;
-      const productNeg = 'distortion, text, duplicate product, melted objects, hard cuts';
+      const presenterPrompt = style === 'friendly'
+        ? 'Warm, composed spokesperson looking directly at the camera while explaining clearly with a gentle natural smile, relaxed posture, soft natural blinking, subtle steady head nod, hands kept out of frame, stationary camera, soft studio lighting, exact facial identity preserved.'
+        : 'Calm, confident spokesperson looking steadily into the camera while explaining smoothly with a relaxed composed expression, subtle natural blinking, minimal gentle head movement, clear eyes, hands kept out of frame, stationary camera, soft studio lighting, exact facial identity preserved.';
+      const presenterNeg = 'yelling, screaming, laughing, wide open mouth, open jaw, exaggerated expression, squinting, frowning, scrunched nose, raised eyebrows, grimace, hands, fingers, waving, arm in frame, distorted teeth, warped face, altered identity, motion blur, overexposed, low quality, text';
+      const productPrompt = `Smooth, steady slow camera push-in toward ${productName.trim()}. Crisp natural lighting, subtle realistic reflections, zero morphing. Keep every edge, label, window, logo, and shape completely solid and identical to the reference photo.`;
+      const productNeg = 'smoke, steam, fog, fire, sparks, explosion, melting, morphing, distorted text, warped lines, extra objects, spinning camera, glitch, blur, low quality, hard cuts';
 
       let presenterVideo = null;
       let productVideo = null;
@@ -274,20 +277,22 @@ export function registerHostedVideo(app) {
         const client = createSpaceClient(signal, token);
         try {
           const [pRes, itemRes] = await Promise.allSettled([
-            presenterVideo ? Promise.resolve(presenterVideo) : generateClipOnHf(client, portrait, 'presenter.jpg', presenterPrompt, presenterNeg),
+            style === 'preserve'
+              ? Promise.resolve(null)
+              : (presenterVideo ? Promise.resolve(presenterVideo) : generateClipOnHf(client, portrait, 'presenter.jpg', presenterPrompt, presenterNeg)),
             productVideo ? Promise.resolve(productVideo) : generateClipOnHf(client, productPhoto, 'product.jpg', productPrompt, productNeg),
           ]);
 
-          if (pRes.status === 'fulfilled') presenterVideo = pRes.value;
+          if (style !== 'preserve' && pRes.status === 'fulfilled') presenterVideo = pRes.value;
           if (itemRes.status === 'fulfilled') productVideo = itemRes.value;
 
-          if (presenterVideo && productVideo) {
+          if ((style === 'preserve' || presenterVideo) && productVideo) {
             usedProvider = 'huggingface';
             activeHfToken = token;
             break;
           }
 
-          const err = pRes.status === 'rejected' ? pRes.reason : itemRes.reason;
+          const err = (style !== 'preserve' && pRes.status === 'rejected') ? pRes.reason : itemRes.reason;
           lastHfError = err;
           if (err?.isQuota && token) {
             markTokenExhausted(token, err.message);
@@ -309,11 +314,13 @@ export function registerHostedVideo(app) {
       }
 
       // 2. Secondary Automatic Fallback: Replicate (wan-video/wan-2.2-i2v-fast)
-      if ((!presenterVideo || !productVideo) && replicateToken) {
+      if (((style !== 'preserve' && !presenterVideo) || !productVideo) && replicateToken) {
         console.info('ℹ️ Falling back to Replicate (wan-video/wan-2.2-i2v-fast) for AI video generation.');
         const replicate = new Replicate({ auth: replicateToken });
         const [pRep, itemRep] = await Promise.all([
-          presenterVideo ? Promise.resolve(presenterVideo) : generateClipWithReplicate(replicate, portrait, presenterPrompt, signal),
+          style === 'preserve'
+            ? Promise.resolve(null)
+            : (presenterVideo ? Promise.resolve(presenterVideo) : generateClipWithReplicate(replicate, portrait, presenterPrompt, signal)),
           productVideo ? Promise.resolve(productVideo) : generateClipWithReplicate(replicate, productPhoto, productPrompt, signal),
         ]);
         presenterVideo = pRep;
@@ -321,7 +328,7 @@ export function registerHostedVideo(app) {
         usedProvider = 'replicate';
       }
 
-      if (!presenterVideo || !productVideo) {
+      if ((style !== 'preserve' && !presenterVideo) || !productVideo) {
         if (lastHfError && !replicateToken) {
           throw new ProviderError(
             `${lastHfError.message} Configure additional HF_TOKENS or REPLICATE_API_TOKEN in admaker/.env for automatic fallback.`,
@@ -333,11 +340,13 @@ export function registerHostedVideo(app) {
         throw lastHfError || new ProviderError('No AI video provider could complete the request.', 'generation', 503, true);
       }
 
-      // Optional lip-sync only when generated via an active Hugging Face token.
+      // Optional lip-sync when presenter video was generated and an active HF token is available.
       let lipSynced = false;
-      if (usedProvider === 'huggingface' && activeHfToken && !isTokenExhausted(activeHfToken)) {
+      const lipSyncToken = activeHfToken || hfTokens.find((t) => !isTokenExhausted(t));
+      if (presenterVideo && lipSyncToken && !isTokenExhausted(lipSyncToken)) {
         try {
-          const lipSync = createSpaceClient(AbortSignal.any([signal, AbortSignal.timeout(70000)]), activeHfToken);
+          const lipSyncMs = process.env.VERCEL ? 24000 : 70000;
+          const lipSync = createSpaceClient(AbortSignal.any([signal, AbortSignal.timeout(lipSyncMs)]), lipSyncToken);
           const [videoFile, speechFile] = await Promise.all([
             lipSync.upload(lipSyncSpace, Buffer.from(presenterVideo, 'base64'), 'generated-presenter.mp4', 'video/mp4'),
             lipSync.upload(lipSyncSpace, audio, 'narration.wav', 'audio/wav'),
@@ -345,13 +354,14 @@ export function registerHostedVideo(app) {
           presenterVideo = await lipSync.generate(lipSyncSpace, 'generate_lip_sync_video', [videoFile, speechFile]);
           lipSynced = true;
         } catch {
-          // Lip-sync failure still keeps the two generated AI video clips.
+          // Lip-sync failure still keeps the calm generated AI video clips.
         }
       }
 
       return res.json({
         presenterVideo,
         productVideo,
+        preservePresenter: style === 'preserve',
         lipSynced,
         provider: usedProvider,
       });

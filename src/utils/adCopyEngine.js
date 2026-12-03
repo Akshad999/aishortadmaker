@@ -56,6 +56,10 @@ export function detectPromptVibe(rawText = '') {
 }
 
 function extractPrice(raw) {
+  const rangeMatch = raw.match(/(?:₹|rs\.?|inr|rupees?|ruppees?)\s*(\d[\d,]*)\s*(?:-|to|–)\s*(?:₹|rs\.?|inr|rupees?|ruppees?)?\s*(\d[\d,]*)/i);
+  if (rangeMatch) {
+    return `₹${rangeMatch[1]} to ₹${rangeMatch[2]}`;
+  }
   const currencyMatch = raw.match(/(?:₹|rs\.?|inr|\$|€|£)\s*\d[\d,]*(?:\.\d+)?/i);
   if (currencyMatch) {
     const token = currencyMatch[0].replace(/\s+/g, '');
@@ -64,15 +68,19 @@ function extractPrice(raw) {
     }
     return token;
   }
-  const phraseMatch = raw.match(/\b(?:only\s+(?:in|at|for)|just|for|at|price|sirf|keval|matra)\s+(\d{2,6})\b/i);
+  const phraseMatch = raw.match(/\b(?:only\s+(?:in|at|for)|just|for|at|price|sirf|keval|matra|rupees?|ruppees?)\s+(\d{2,6})\b/i);
   if (phraseMatch) {
     return `₹${phraseMatch[1]}`;
   }
-  const trailingNum = raw.match(/\b(\d{3,6})\s*(?:\/-|rupees|rs)\b/i);
+  const trailingNum = raw.match(/\b(\d{3,6})\s*(?:\/-|rupees?|ruppees?|rs)\b/i);
   if (trailingNum) {
     return `₹${trailingNum[1]}`;
   }
   return '';
+}
+
+function isServiceOrBooking(raw) {
+  return /\b(?:booking|book|ticket|tickets|bus|train|flight|cab|ride|hotel|tour|travel|pass|service|app|course|plan|subscription|repair|clinic|salon|hrtc|irctc)\b/i.test(raw);
 }
 
 function extractProductSubject(raw, fallbackProduct) {
@@ -89,7 +97,7 @@ function extractProductSubject(raw, fallbackProduct) {
   // Generic "<noun> of <subject>" or "<subject> <noun>"
   const cleaned = raw
     .replace(/^(?:(?:please|can you|could you)\s+)*(?:generate|create|make|write|draft)\s+(?:(?:me|us)\s+)?(?:(?:a|an|the)\s+)?(?:advertisement|commercial|reel|video|ad[d]?)\b(?:\s+(?:for|about|on|o|featuring)\b)?\s*[:-]?\s*/i, '')
-    .replace(/\b(?:only\s+(?:in|at|for)|just\s+for|price|online\s+delivery.*|free\s+delivery.*|reach\s+out.*|link\s+in\s+bio.*|toh\s+aaj\s+hi.*)\b.*/i, '')
+    .replace(/\b(?:only\s+(?:in|at|for)|just\s+for|price|rupees?|ruppees?|rs\.?|inr|₹\s*\d+|online\s+delivery.*|free\s+delivery.*|reach\s+out.*|link\s+in\s+bio.*|toh\s+aaj\s+hi.*)\b.*/i, '')
     .replace(/\b(?:ek|jo|bechna|ha|hai|h|it\s+gives.*|that\s+gives.*)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -140,6 +148,7 @@ export function parseAdBrief(rawTopic, fallbackProductName = '', ocrText = '') {
   const delivery = extractDelivery(raw);
   const cta = extractCta(raw);
   const promptVibe = detectPromptVibe(raw);
+  const isService = isServiceOrBooking(`${raw} ${productName}`);
 
   return {
     rawBrief: raw,
@@ -150,6 +159,7 @@ export function parseAdBrief(rawTopic, fallbackProductName = '', ocrText = '') {
     cta,
     ocrText: cleanText(ocrText),
     promptVibe,
+    isService,
   };
 }
 
@@ -215,75 +225,74 @@ function fitBudget(text, maxWords, maxChars = 240) {
 
 function buildEnglishHooks(b) {
   const n = b.productName;
-  const benefit = b.benefit || 'real everyday impact';
+  const benefit = b.benefit || (b.isService ? 'a smoother, faster experience' : 'real everyday value');
+  if (b.isService) {
+    return [
+      `Skip the long counter queues — get ${n} in seconds.`,
+      `Planning your next trip? ${n} makes every step simple and fast.`,
+      `Stop waiting in line — ${n} brings ${benefit} straight to your phone.`,
+      `Need reliable ${n}? Confirm your spot in just a few taps.`,
+      `Here’s the easiest way to handle ${n} without the usual stress.`,
+      `Quick, verified, and effortless — see why everyone prefers ${n}.`,
+    ];
+  }
   return [
-    `Need a daily spark? This ${n} delivers ${benefit}.`,
-    `Stop scrolling — if you want ${benefit}, look at this ${n}.`,
-    `One piece on your wall can change your mindset: the ${n} gives ${benefit}.`,
-    `Young achievers are grabbing this ${n} because it brings ${benefit}.`,
-    `Wait until you see what this ${n} does — pure ${benefit} every morning.`,
-    `Tired of dull spaces? Upgrade your room with the ${n} for ${benefit}.`,
-    `Quick question: what inspires your hustle? This ${n} brings ${benefit}.`,
-    `Built for dreamers and doers — the ${n} gives ${benefit}.`,
-    `Don’t scroll past if you’re chasing goals — this ${n} fuels ${benefit}.`,
-    `Real talk: surrounding yourself with ${n} brings ${benefit}.`,
-    `Here’s why everyone’s talking about the ${n}: instant ${benefit}.`,
-    `Turn any corner into a power zone with the ${n} — ${benefit}.`,
-    `If you’re young and hungry to grow, this ${n} gives ${benefit}.`,
-    `Small upgrade, huge mindset shift: the ${n} brings ${benefit}.`,
-    `Looking for something that actually inspires? Meet the ${n} — ${benefit}.`,
-    `Every champion starts with the right vibe — ${n} delivers ${benefit}.`,
+    `Stop scrolling — take a closer look at ${n} for ${benefit}.`,
+    `Looking for an everyday upgrade? ${n} delivers ${benefit}.`,
+    `Built for real daily use — ${n} brings ${benefit} without the guesswork.`,
+    `Here’s why people are switching to ${n}: reliable quality and ${benefit}.`,
+    `Simple, crisp, and dependable — meet ${n} for ${benefit}.`,
+    `Need something that actually delivers? Check out ${n} today.`,
   ];
 }
 
 function buildEnglishBodies(b) {
   const n = b.productName;
-  const priceTag = b.price ? `only ${b.price}` : 'an unbeatable price';
+  const priceTag = b.price ? `starting at ${b.price}` : 'an honest price';
   const deliv = b.delivery ? ` with ${b.delivery.toLowerCase()}` : '';
+  if (b.isService) {
+    return [
+      `Enjoy ${n} ${priceTag} with instant confirmation and zero hidden fees.`,
+      `Clear schedules, transparent fares ${priceTag}, and effortless booking.`,
+      `Everything you need for ${n} — ${priceTag} and ready in moments.`,
+      `Fast, reliable ${n} ${priceTag} so your plans stay right on track.`,
+    ];
+  }
   return [
-    `Grab this ${n} today for ${priceTag}${deliv}.`,
-    `Right now it’s yours for ${priceTag}${deliv} — zero hassle.`,
-    `Crisp finish, bold presence, and priced at ${priceTag}${deliv}.`,
-    `No overpriced markup — get the ${n} for ${priceTag}${deliv}.`,
-    `We kept it accessible at ${priceTag}${deliv} so anyone can own it.`,
-    `Ready to ship straight to you for ${priceTag}${deliv}.`,
-    `Elevate your space today for ${priceTag}${deliv}.`,
-    `Crafted to stand out — order yours at ${priceTag}${deliv}.`,
+    `Available today ${priceTag}${deliv} — zero hassle.`,
+    `Clean build, dependable performance, and priced ${priceTag}${deliv}.`,
+    `Get your ${n} right now ${priceTag}${deliv}.`,
+    `No inflated markup — pick up ${n} ${priceTag}${deliv}.`,
   ];
 }
 
 function buildEnglishCtas(b) {
   const price = b.price ? ` (${b.price})` : '';
-  const storeBio = b.cta || 'Reach out to our store or web page — link in bio';
+  const storeBio = b.cta || (b.isService ? 'Tap the link in bio to book right now' : 'Visit our store or link in bio to order');
   return [
     `${storeBio}${price}!`,
-    `Don’t wait — ${storeBio.toLowerCase()} before stock runs out!`,
-    `Ready to order? ${storeBio} right now!`,
-    `Make today count — ${storeBio.toLowerCase()}${price}!`,
-    `Tap in now: ${storeBio}!`,
-    `Limited batch moving fast — ${storeBio.toLowerCase()} today!`,
+    `Don’t wait — ${storeBio.toLowerCase()} today!`,
+    `Ready to start? ${storeBio} now!`,
+    `Confirm yours in seconds — ${storeBio.toLowerCase()}${price}!`,
   ];
 }
 
 function buildHinglishHooks(b) {
   const n = b.productName;
-  const benefit = b.benefit ? b.benefit : 'young logon ko roz solid motivation';
+  const benefit = b.benefit || 'smooth aur tension-free experience';
+  if (b.isService) {
+    return [
+      `Lambi line aur wait ko kaho bye! Ab ${n} ho jata hai kuch seconds mein.`,
+      `Travel ya booking plan kar rahe ho? ${n} se milega ${benefit}!`,
+      `Ab counter pe bheed mein khade hone ki zarurat nahi — try karo ${n}!`,
+      `Fast, easy aur trusted ${n}, jisse aapka kaam ho bina kisi hassle ke.`,
+    ];
+  }
   return [
-    `Apne room ka vibe badalna hai? Ye ${n} young people ko deta hai real motivation!`,
-    `Ruko! Agar tum apne goals ke liye serious ho, toh ye ${n} tumhe roz inspire karega!`,
-    `Ek simple portrait aur poora mindset change — ${n} se milta hai youth ko daily boost!`,
-    `Har young hustler ke room mein hona chahiye ye ${n} — ${benefit}!`,
-    `Subah uthte hi motivation chahiye? Dekho ye ${n}, young logon ke liye best pick!`,
-    `Boring wall ko hatao! Ye ${n} laata hai champion energy aur ${benefit}!`,
-    `Sach bataun? Ye ${n} sirf decor nahi, youth ke liye roz ka motivation hai!`,
-    `Scroll mat karo! Agar ${benefit} chahiye toh ek baar ye ${n} zaroor dekho!`,
-    `Jitne bade sapne, utni tagdi inspiration — ye ${n} young people ko push karta hai!`,
-    `Apne desk ya wall pe lagao ${n}, aur feel karo har din naya josh aur motivation!`,
-    `Chhoti si cheez jo bada difference laati hai: ${n} deta hai youth ko daily drive!`,
-    `Focus aur passion chahiye? Ye ${n} har young creator ko inspired rakhta hai!`,
-    `Dekho kyun har youth is ${n} ko pasand kar raha hai — pure motivation vibe!`,
-    `Aaj ke young achievers ke liye perfect match: ${n} jo de nonstop motivation!`,
-    `Kuch aisa kharido jo roz aage badhne ki yaad dilaye — ye ${n} best hai!`,
+    `Ruko! Agar real quality aur ${benefit} chahiye, toh ye ${n} zaroor dekho.`,
+    `Daily use ke liye smart upgrade — ${n} deta hai ${benefit}!`,
+    `Dekho kyun sab log ${n} ko pasand kar rahe hain — clean design aur solid value.`,
+    `Bina zyada soche ek dependable choice: ye ${n} har din kaam aata hai.`,
   ];
 }
 

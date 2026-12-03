@@ -183,7 +183,7 @@ async function loadNarration(reel, voice, audio) {
   }));
 }
 
-export async function renderLocalReel({ reel, presenter, product, mouth, voice, useHosted, onStage, onProgress }) {
+export async function renderLocalReel({ reel, presenter, product, mouth, voice, useHosted, presenterStyle = 'calm', onStage, onProgress }) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error('Open Create Studio in Chrome or Edge to export a video.');
   }
@@ -208,8 +208,12 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
     productPhoto = loadedProduct;
 
     if (useHosted) {
-      onStage?.('Generating presenter & product AI video clips in parallel…');
-      shots = await generateHostedShots(reel, presenterPhoto, productPhoto, clips[0], onStage);
+      onStage?.(
+        presenterStyle === 'preserve'
+          ? 'Generating crisp AI product video (keeping presenter face sharp)…'
+          : 'Generating calm presenter & product AI video clips in parallel…'
+      );
+      shots = await generateHostedShots(reel, presenterPhoto, productPhoto, clips[0], mouth, presenterStyle, onStage);
     }
 
     onStage?.(`Recording ${reel.duration}s video with narration and captions…`);

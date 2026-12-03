@@ -97,6 +97,7 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
 
   const [voices, setVoices] = useState(fallbackVoices);
   const [voice, setVoice] = useState(`tts:${initialReelScript?.lang || DEFAULT_LANGUAGE}`);
+  const [presenterStyle, setPresenterStyle] = useState('calm');
   const [voiceStatus, setVoiceStatus] = useState('');
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(null);
@@ -286,7 +287,7 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
       setProgress(0);
       setStage('Preparing photos and narration…');
       const file = await renderLocalReel({
-        reel, presenter, product, mouth, voice, useHosted, onStage: setStage, onProgress: setProgress,
+        reel, presenter, product, mouth, voice, useHosted, presenterStyle, onStage: setStage, onProgress: setProgress,
       });
       const renderSource = useHosted ? 'hosted' : 'preview';
       setVideo({ ...file, renderSource, duration, aspectRatio, lang });
@@ -455,6 +456,13 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
               </select>
             </label>
           </div>
+          <label className="grid gap-1 text-sm font-medium text-slate-800">Presenter expression (AI video)
+            <select value={presenterStyle} onChange={(event) => setPresenterStyle(event.target.value)} className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-900 focus:border-slate-400 focus:outline-none">
+              <option value="calm">Calm explainer · steady natural expression (recommended)</option>
+              <option value="friendly">Warm & friendly · gentle conversational smile</option>
+              <option value="preserve">Keep real face sharp · no AI face distortion</option>
+            </select>
+          </label>
           {voiceStatus && <p className="text-sm text-slate-600">{voiceStatus}</p>}
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/75 p-3">
