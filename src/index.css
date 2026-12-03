@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+@layer utilities {
+  .glass-card {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 12px 36px -14px rgba(15, 23, 42, 0.08);
+  }
+
+  .glass-card-purple {
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(99, 102, 241, 0.28);
+    box-shadow: 0 18px 42px -16px rgba(79, 70, 229, 0.16);
+  }
+
+  .glass-header {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  }
+
+  .text-gradient {
+    background: linear-gradient(135deg, #0f172a 0%, #4f46e5 55%, #0284c7 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .text-gradient-purple {
+    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .glow-purple {
+    box-shadow: 0 18px 45px -15px rgba(79, 70, 229, 0.18);
+  }
+
+  .glow-indigo {
+    box-shadow: 0 16px 40px -14px rgba(59, 130, 246, 0.2);
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* 🎬 COMMERCIAL MARKET AD ANIMATIONS & FEATURE OVERLAYS */
+
+/* 1. Commercial Light Sweep Beam (Stage Lighting around image) */
+@keyframes specularGleam {
+  0% {
+    transform: translateX(-150%) skewX(-25deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  60% {
+    transform: translateX(250%) skewX(-25deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(250%) skewX(-25deg);
+    opacity: 0;
+  }
+}
+
+.animate-specular-gleam {
+  animation: specularGleam 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* 2. Feature Spec Card Pop Out Left & Right */
+@keyframes cardPopOutRight {
+  0% {
+    opacity: 0;
+    transform: translateX(40px) scale(0.7);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-5px) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes cardPopOutLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-40px) scale(0.7);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(5px) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.animate-card-pop-right {
+  animation: cardPopOutRight 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.animate-card-pop-left {
+  animation: cardPopOutLeft 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+/* 3. Subtitle Pulse Animation */
+@keyframes captionPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.95; }
+}
+
+.animate-caption-pulse {
+  animation: captionPulse 0.3s ease-out;
+}
+
+/* 4. Background Neon Aura Pulse Ring */
+@keyframes pulseAuraRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(0.85);
+    opacity: 0.3;
+  }
+}
+
+.animate-aura-ring {
+  animation: pulseAuraRing 3.2s infinite ease-in-out;
+}
+
+/* 5. Stage Spotlight Sweep Overhead */
+@keyframes spotlightSweep {
+  0% {
+    transform: rotate(-15deg) translateY(0);
+    opacity: 0.4;
+  }
+  50% {
+    transform: rotate(15deg) translateY(-10px);
+    opacity: 0.8;
+  }
+  100% {
+    transform: rotate(-15deg) translateY(0);
+    opacity: 0.4;
+  }
+}
+
+.animate-spotlight-sweep {
+  animation: spotlightSweep 5s infinite ease-in-out;
+}
