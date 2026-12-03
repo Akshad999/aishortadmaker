@@ -87,9 +87,17 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
   const [ocrSuggestedName, setOcrSuggestedName] = useState('');
   const [ocrStatus, setOcrStatus] = useState('');
 
-  const [voices, setVoices] = useState([]);
-  const [voice, setVoice] = useState('');
-  const [voiceStatus, setVoiceStatus] = useState('Loading voices…');
+  const fallbackVoices = SUPPORTED_LANGUAGES.map((entry) => ({
+    name: `tts:${entry.code}`,
+    label: `AI Multilingual (${entry.name} · ${entry.nativeName})`,
+    lang: entry.bcp47,
+    langCode: entry.code,
+    provider: 'tts',
+  }));
+
+  const [voices, setVoices] = useState(fallbackVoices);
+  const [voice, setVoice] = useState(`tts:${initialReelScript?.lang || DEFAULT_LANGUAGE}`);
+  const [voiceStatus, setVoiceStatus] = useState('');
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(null);
   const [stage, setStage] = useState('');
@@ -117,11 +125,15 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
         const data = await response.json();
         if (!response.ok || !data.voices?.length) throw new Error(data.error || 'No voices were found.');
         setVoices(data.voices);
-        setVoice((prev) => prev || pickBestVoiceForLanguage(data.voices, DEFAULT_LANGUAGE));
+        setVoice((prev) => {
+          if (prev && data.voices.some((v) => v.name === prev && v.provider === 'windows')) return prev;
+          const activeCode = prev?.startsWith('tts:') ? prev.slice(4) : DEFAULT_LANGUAGE;
+          return pickBestVoiceForLanguage(data.voices, activeCode);
+        });
         setVoiceStatus('');
       })
       .catch((loadError) => {
-        if (loadError.name !== 'AbortError') setVoiceStatus('Start the local API server and reload to use narration.');
+        if (loadError.name !== 'AbortError') setVoiceStatus('');
       });
     return () => controller.abort();
   }, []);
