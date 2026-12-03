@@ -7,6 +7,42 @@ export const reelTimelines = {
   30: [0, 8, 19, 30],
 };
 
+export function buildShotPlan(duration) {
+  switch (duration) {
+    case 10:
+      return [
+        { start: 0, end: 4, kind: 'presenter-hero', label: 'Intro' },
+        { start: 4, end: 7, kind: 'product-wide', label: 'Showcase' },
+        { start: 7, end: 10, kind: 'split-cta', label: 'Offer' },
+      ];
+    case 20:
+      return [
+        { start: 0, end: 6, kind: 'presenter-hero', label: 'Intro' },
+        { start: 6, end: 9.5, kind: 'product-wide', label: 'Wide View' },
+        { start: 9.5, end: 13, kind: 'product-macro', label: 'Detail' },
+        { start: 13, end: 16.5, kind: 'dual-split', label: 'Highlights' },
+        { start: 16.5, end: 20, kind: 'presenter-outro', label: 'Get Started' },
+      ];
+    case 30:
+      return [
+        { start: 0, end: 8, kind: 'presenter-hero', label: 'Intro' },
+        { start: 8, end: 13.5, kind: 'product-wide', label: 'Wide View' },
+        { start: 13.5, end: 19, kind: 'product-macro', label: 'Detail' },
+        { start: 19, end: 23, kind: 'dual-split', label: 'Highlights' },
+        { start: 23, end: 26.5, kind: 'product-reveal', label: 'Overview' },
+        { start: 26.5, end: 30, kind: 'presenter-outro', label: 'Get Started' },
+      ];
+    case 15:
+    default:
+      return [
+        { start: 0, end: 5, kind: 'presenter-hero', label: 'Intro' },
+        { start: 5, end: 7.8, kind: 'product-wide', label: 'Wide View' },
+        { start: 7.8, end: 10.5, kind: 'product-macro', label: 'Detail' },
+        { start: 10.5, end: 15, kind: 'split-cta', label: 'Offer' },
+      ];
+  }
+}
+
 export const reelDurations = Object.keys(reelTimelines).map(Number);
 export const defaultReelAspect = '9:16';
 export const reelFormats = {
@@ -36,15 +72,15 @@ function splitCaptionUnits(voiceover, noSpaces) {
   const words = voiceover.split(/\s+/).filter(Boolean);
   if (!noSpaces && words.length >= 2) {
     const chunks = [];
-    for (let offset = 0; offset < words.length; offset += 6) {
-      chunks.push(words.slice(offset, Math.min(offset + 6, words.length)).join(' '));
+    for (let offset = 0; offset < words.length; offset += 4) {
+      chunks.push(words.slice(offset, Math.min(offset + 4, words.length)).join(' '));
     }
     return chunks;
   }
 
   // Character-based chunking for scripts without whitespace word boundaries (Japanese, Chinese, Thai).
   const chars = Array.from(voiceover);
-  const chunkSize = 14;
+  const chunkSize = 11;
   const chunks = [];
   for (let offset = 0; offset < chars.length; offset += chunkSize) {
     chunks.push(chars.slice(offset, offset + chunkSize).join(''));

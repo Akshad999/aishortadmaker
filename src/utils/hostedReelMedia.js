@@ -82,7 +82,8 @@ export async function generateHostedShots(reel, presenter, product, firstClip, m
   const firstSceneLength = reel.scenes[0].end;
   const presenterB64 = photoData(presenter);
   const productB64 = photoData(product);
-  const cacheKey = `${reel.productName}|${presenterStyle}|${presenterB64.slice(0, 64)}|${presenterB64.length}|${productB64.slice(0, 64)}|${productB64.length}`;
+  const lines = reel.scenes.map((scene) => scene.voiceover);
+  const cacheKey = `${reel.productName}|${presenterStyle}|${lines.join('|')}|${presenterB64.slice(0, 64)}|${presenterB64.length}|${productB64.slice(0, 64)}|${productB64.length}`;
 
   let data = shotCache.get(cacheKey);
   if (data) {
@@ -97,6 +98,8 @@ export async function generateHostedShots(reel, presenter, product, firstClip, m
         product: productB64,
         speech: drivingSpeech(firstClip, firstSceneLength),
         presenterStyle,
+        lines,
+        duration: reel.duration,
       }),
       signal: AbortSignal.timeout(250000),
     });
@@ -111,10 +114,10 @@ export async function generateHostedShots(reel, presenter, product, firstClip, m
   try {
     const item = await loadShot(data.productVideo);
     if (talk) {
-      talk.video.playbackRate = Math.max(0.6, (talk.video.duration || driveSeconds) / firstSceneLength);
+      talk.video.playbackRate = Math.max(0.65, Math.min(1.25, (talk.video.duration || driveSeconds) / firstSceneLength));
     }
-    item.video.playbackRate = Math.max(0.55, (item.video.duration || driveSeconds) / (reel.duration - firstSceneLength));
-    item.video.loop = true;
+    item.video.playbackRate = 0.72;
+    item.video.loop = false;
     return {
       presenter: talk ? talk.video : presenter,
       product: item.video,

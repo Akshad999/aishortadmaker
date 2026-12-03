@@ -226,6 +226,43 @@ async function generateClipWithReplicate(replicate, photoBytes, prompt, signal) 
   }
 }
 
+function buildCaptionAwarePrompts({ productName, style, lines }) {
+  const cleanProduct = productName.trim();
+  const safeLines = Array.isArray(lines) ? lines.map((l) => String(l || '').trim()).filter(Boolean) : [];
+  const hookLine = safeLines[0] || '';
+  const bodyText = `${safeLines[1] || ''} ${safeLines[2] || ''} ${cleanProduct}`.toLowerCase();
+
+  let presenterMood = 'with a relaxed, composed expression and subtle natural smile';
+  if (/\?|\b(?:stop|skip|tired|need|planning|looking)\b/i.test(hookLine)) {
+    presenterMood = 'with an attentive, calm conversational expression and gentle confident nod';
+  } else if (/\b(?:welcome|save|easy|instant|smooth|reliable|trust)\b/i.test(hookLine)) {
+    presenterMood = 'with a calm, reassuring smile and composed approachable expression';
+  }
+
+  const presenterPrompt = style === 'friendly'
+    ? `Warm, composed spokesperson looking directly into the camera while explaining "${hookLine.slice(0, 120) || cleanProduct}" ${presenterMood}, soft natural blinking, subtle steady head movement, hands kept out of frame, stationary camera, soft studio lighting, exact facial identity preserved.`
+    : `Calm, confident spokesperson looking steadily into the camera while explaining "${hookLine.slice(0, 120) || cleanProduct}" ${presenterMood}, subtle natural blinking, minimal gentle head movement, clear eyes, hands kept out of frame, stationary camera, soft studio lighting, exact facial identity preserved.`;
+
+  let motionCue = 'Smooth, steady slow camera push-in';
+  let lightingCue = 'Crisp natural lighting and subtle realistic reflections';
+  if (/\b(?:bus|train|flight|cab|car|bike|travel|ticket|booking|road|trip|tour)\b/.test(bodyText)) {
+    motionCue = 'Steady, smooth horizontal tracking camera glide';
+    lightingCue = 'Clean natural daylight with soft sky reflections on glass and metal';
+  } else if (/\b(?:bottle|tumbler|cup|drink|coffee|tea|serum|perfume|glass|cream)\b/.test(bodyText)) {
+    motionCue = 'Slow studio macro dolly push-in';
+    lightingCue = 'Soft rim-lit studio highlights gliding smoothly across the surface';
+  } else if (/\b(?:phone|watch|laptop|earbuds|camera|speaker|tech|gadget)\b/.test(bodyText)) {
+    motionCue = 'Clean slow precision camera orbit';
+    lightingCue = 'Crisp studio specular reflections across sleek edges';
+  }
+
+  const productPrompt = `${motionCue} on ${cleanProduct}. ${lightingCue}, zero morphing. Keep every edge, label, window, logo, and shape completely solid and identical to the reference photo.`;
+  const presenterNeg = 'yelling, screaming, laughing, wide open mouth, open jaw, exaggerated expression, squinting, frowning, scrunched nose, raised eyebrows, grimace, hands, fingers, waving, arm in frame, distorted teeth, warped face, altered identity, motion blur, overexposed, low quality, text';
+  const productNeg = 'smoke, steam, fog, fire, sparks, explosion, melting, morphing, distorted text, warped lines, extra objects, spinning camera, glitch, blur, low quality, hard cuts';
+
+  return { presenterPrompt, presenterNeg, productPrompt, productNeg };
+}
+
 export function registerHostedVideo(app) {
   let active = false;
   app.post('/api/hosted-reel/shots', async (req, res) => {
@@ -233,7 +270,7 @@ export function registerHostedVideo(app) {
     if (origin && origin !== req.protocol + '://' + req.get('host')) {
       return res.status(403).json({ error: 'Open the video studio from the AdMaker app.' });
     }
-    const { productName, presenter, product, speech, presenterStyle } = req.body || {};
+    const { productName, presenter, product, speech, presenterStyle, lines } = req.body || {};
     const style = presenterStyle === 'friendly' || presenterStyle === 'preserve' ? presenterStyle : 'calm';
     const portrait = parseAsset(presenter, 3 * 1024 * 1024);
     const productPhoto = parseAsset(product, 3 * 1024 * 1024);
@@ -255,12 +292,11 @@ export function registerHostedVideo(app) {
     active = true;
 
     try {
-      const presenterPrompt = style === 'friendly'
-        ? 'Warm, composed spokesperson looking directly at the camera while explaining clearly with a gentle natural smile, relaxed posture, soft natural blinking, subtle steady head nod, hands kept out of frame, stationary camera, soft studio lighting, exact facial identity preserved.'
-        : 'Calm, confident spokesperson looking steadily into the camera while explaining smoothly with a relaxed composed expression, subtle natural blinking, minimal gentle head movement, clear eyes, hands kept out of frame, stationary camera, soft studio lighting, exact facial identity preserved.';
-      const presenterNeg = 'yelling, screaming, laughing, wide open mouth, open jaw, exaggerated expression, squinting, frowning, scrunched nose, raised eyebrows, grimace, hands, fingers, waving, arm in frame, distorted teeth, warped face, altered identity, motion blur, overexposed, low quality, text';
-      const productPrompt = `Smooth, steady slow camera push-in toward ${productName.trim()}. Crisp natural lighting, subtle realistic reflections, zero morphing. Keep every edge, label, window, logo, and shape completely solid and identical to the reference photo.`;
-      const productNeg = 'smoke, steam, fog, fire, sparks, explosion, melting, morphing, distorted text, warped lines, extra objects, spinning camera, glitch, blur, low quality, hard cuts';
+      const { presenterPrompt, presenterNeg, productPrompt, productNeg } = buildCaptionAwarePrompts({
+        productName,
+        style,
+        lines,
+      });
 
       let presenterVideo = null;
       let productVideo = null;

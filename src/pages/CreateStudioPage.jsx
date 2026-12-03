@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Bot, Download, Film, Globe, Languages, ScanText, Upload, X } from 'lucide-react';
 import AdBotSidebar from '../components/AdBotSidebar.jsx';
 import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, getLanguageInfo } from '../utils/languages.js';
-import { buildReelScript, defaultReelAspect, reelDurations, reelFormats } from '../utils/reelScript.js';
+import { buildReelScript, buildShotPlan, defaultReelAspect, reelDurations, reelFormats } from '../utils/reelScript.js';
 import { demoReel } from '../utils/localReelDraft.js';
 import { renderLocalReel } from '../utils/renderLocalReel.js';
 import { saveReelVideo } from '../utils/reelStorage.js';
@@ -463,6 +463,14 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
               <option value="preserve">Keep real face sharp · no AI face distortion</option>
             </select>
           </label>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-3 py-2 text-[11px] text-slate-600">
+            <span className="font-semibold text-slate-800 mr-1">{duration}s views:</span>
+            {buildShotPlan(duration).map((beat, idx) => (
+              <span key={`${beat.kind}-${idx}`} className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
+                {beat.label} ({beat.start}–{beat.end}s)
+              </span>
+            ))}
+          </div>
           {voiceStatus && <p className="text-sm text-slate-600">{voiceStatus}</p>}
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/75 p-3">
