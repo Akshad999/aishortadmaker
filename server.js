@@ -81,7 +81,7 @@ if (transporter) {
 }
 
 app.get('/api/health', async (_req, res) => {
-  const ocr = await getTesseractInfo();
+  const [ocr] = await Promise.all([getTesseractInfo(), getDb()]);
   res.json({
     ok: true,
     port: PORT,
