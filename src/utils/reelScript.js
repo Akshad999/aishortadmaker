@@ -7,38 +7,44 @@ export const reelTimelines = {
   30: [0, 8, 19, 30],
 };
 
-export function buildShotPlan(duration) {
+export function buildShotPlan(duration, hookEnd) {
+  const defaultHook = (reelTimelines[duration] || reelTimelines[15])[1];
+  const hEnd = Number.isFinite(hookEnd)
+    ? Math.max(2.8, Math.min(duration - 3.0, Number(hookEnd.toFixed(2))))
+    : defaultHook;
+  const rem = duration - hEnd;
+
   switch (duration) {
     case 10:
       return [
-        { start: 0, end: 4, kind: 'presenter-hero', label: 'Intro' },
-        { start: 4, end: 7, kind: 'product-wide', label: 'Showcase' },
-        { start: 7, end: 10, kind: 'split-cta', label: 'Offer' },
+        { start: 0, end: hEnd, kind: 'presenter-hero', label: 'Intro' },
+        { start: hEnd, end: hEnd + rem * 0.5, kind: 'product-wide', label: 'Showcase' },
+        { start: hEnd + rem * 0.5, end: duration, kind: 'split-cta', label: 'Offer' },
       ];
     case 20:
       return [
-        { start: 0, end: 6, kind: 'presenter-hero', label: 'Intro' },
-        { start: 6, end: 9.5, kind: 'product-wide', label: 'Wide View' },
-        { start: 9.5, end: 13, kind: 'product-macro', label: 'Detail' },
-        { start: 13, end: 16.5, kind: 'dual-split', label: 'Highlights' },
-        { start: 16.5, end: 20, kind: 'presenter-outro', label: 'Get Started' },
+        { start: 0, end: hEnd, kind: 'presenter-hero', label: 'Intro' },
+        { start: hEnd, end: hEnd + rem * 0.27, kind: 'product-wide', label: 'Wide View' },
+        { start: hEnd + rem * 0.27, end: hEnd + rem * 0.52, kind: 'product-macro', label: 'Detail' },
+        { start: hEnd + rem * 0.52, end: hEnd + rem * 0.76, kind: 'dual-split', label: 'Highlights' },
+        { start: hEnd + rem * 0.76, end: duration, kind: 'presenter-outro', label: 'Get Started' },
       ];
     case 30:
       return [
-        { start: 0, end: 8, kind: 'presenter-hero', label: 'Intro' },
-        { start: 8, end: 13.5, kind: 'product-wide', label: 'Wide View' },
-        { start: 13.5, end: 19, kind: 'product-macro', label: 'Detail' },
-        { start: 19, end: 23, kind: 'dual-split', label: 'Highlights' },
-        { start: 23, end: 26.5, kind: 'product-reveal', label: 'Overview' },
-        { start: 26.5, end: 30, kind: 'presenter-outro', label: 'Get Started' },
+        { start: 0, end: hEnd, kind: 'presenter-hero', label: 'Intro' },
+        { start: hEnd, end: hEnd + rem * 0.25, kind: 'product-wide', label: 'Wide View' },
+        { start: hEnd + rem * 0.25, end: hEnd + rem * 0.50, kind: 'product-macro', label: 'Detail' },
+        { start: hEnd + rem * 0.50, end: hEnd + rem * 0.68, kind: 'dual-split', label: 'Highlights' },
+        { start: hEnd + rem * 0.68, end: hEnd + rem * 0.84, kind: 'product-reveal', label: 'Overview' },
+        { start: hEnd + rem * 0.84, end: duration, kind: 'presenter-outro', label: 'Get Started' },
       ];
     case 15:
     default:
       return [
-        { start: 0, end: 5, kind: 'presenter-hero', label: 'Intro' },
-        { start: 5, end: 7.8, kind: 'product-wide', label: 'Wide View' },
-        { start: 7.8, end: 10.5, kind: 'product-macro', label: 'Detail' },
-        { start: 10.5, end: 15, kind: 'split-cta', label: 'Offer' },
+        { start: 0, end: hEnd, kind: 'presenter-hero', label: 'Intro' },
+        { start: hEnd, end: hEnd + rem * 0.34, kind: 'product-wide', label: 'Wide View' },
+        { start: hEnd + rem * 0.34, end: hEnd + rem * 0.62, kind: 'product-macro', label: 'Detail' },
+        { start: hEnd + rem * 0.62, end: duration, kind: 'split-cta', label: 'Offer' },
       ];
   }
 }

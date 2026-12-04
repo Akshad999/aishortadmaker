@@ -59,10 +59,11 @@ function readBlobAsDataUrl(blob) {
 function pickBestVoiceForLanguage(voiceList, langCode) {
   if (!voiceList?.length) return '';
   const code = getLanguageInfo(langCode).code;
+  const edgeMale = voiceList.find((v) => v.provider === 'edge' && v.langCode === code && v.gender !== 'female');
+  const edgeAny = voiceList.find((v) => v.provider === 'edge' && v.langCode === code);
   const exactTts = voiceList.find((v) => v.name === `tts:${code}`);
   const winMatch = voiceList.find((v) => v.provider === 'windows' && v.langCode === code);
-  // Prefer installed Windows voice when it matches the selected language; otherwise use AI Multilingual TTS.
-  return (winMatch || exactTts || voiceList[0]).name;
+  return (edgeMale || edgeAny || exactTts || winMatch || voiceList[0]).name;
 }
 
 export default function CreateStudioPage({ initialReelScript, onAddGeneration, onShadeChange }) {
@@ -87,16 +88,38 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
   const [ocrSuggestedName, setOcrSuggestedName] = useState('');
   const [ocrStatus, setOcrStatus] = useState('');
 
-  const fallbackVoices = SUPPORTED_LANGUAGES.map((entry) => ({
-    name: `tts:${entry.code}`,
-    label: `AI Multilingual (${entry.name} · ${entry.nativeName})`,
-    lang: entry.bcp47,
-    langCode: entry.code,
-    provider: 'tts',
-  }));
+  const fallbackVoices = [
+    {
+      name: 'edge:en-US-AndrewNeural',
+      label: 'Studio Male · Calm & Warm (English US)',
+      lang: 'en-US',
+      langCode: 'en',
+      gender: 'male',
+      provider: 'edge',
+    },
+    {
+      name: 'edge:en-IN-PrabhatNeural',
+      label: 'Studio Male · Clear Indian English',
+      lang: 'en-IN',
+      langCode: 'en',
+      gender: 'male',
+      provider: 'edge',
+    },
+    ...SUPPORTED_LANGUAGES.map((entry) => ({
+      name: `tts:${entry.code}`,
+      label: `Studio Voice (${entry.name} · ${entry.nativeName})`,
+      lang: entry.bcp47,
+      langCode: entry.code,
+      provider: 'tts',
+    })),
+  ];
 
   const [voices, setVoices] = useState(fallbackVoices);
-  const [voice, setVoice] = useState(`tts:${initialReelScript?.lang || DEFAULT_LANGUAGE}`);
+  const [voice, setVoice] = useState(
+    (initialReelScript?.lang || DEFAULT_LANGUAGE) === 'en'
+      ? 'edge:en-US-AndrewNeural'
+      : `tts:${initialReelScript?.lang || DEFAULT_LANGUAGE}`
+  );
   const [presenterStyle, setPresenterStyle] = useState('calm');
   const [voiceStatus, setVoiceStatus] = useState('');
   const [error, setError] = useState('');
@@ -127,7 +150,7 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
         if (!response.ok || !data.voices?.length) throw new Error(data.error || 'No voices were found.');
         setVoices(data.voices);
         setVoice((prev) => {
-          if (prev && data.voices.some((v) => v.name === prev && v.provider === 'windows')) return prev;
+          if (prev && data.voices.some((v) => v.name === prev)) return prev;
           const activeCode = prev?.startsWith('tts:') ? prev.slice(4) : DEFAULT_LANGUAGE;
           return pickBestVoiceForLanguage(data.voices, activeCode);
         });

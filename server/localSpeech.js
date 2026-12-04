@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { SUPPORTED_LANGUAGES, getLanguageInfo } from '../src/utils/languages.js';
 
 const windowsSpeechCommand = `
@@ -35,13 +36,112 @@ try {
 }
 `;
 
-const MULTI_LANG_VOICES = SUPPORTED_LANGUAGES.map((lang) => ({
-  name: `tts:${lang.code}`,
-  label: `AI Multilingual (${lang.name} · ${lang.nativeName})`,
-  lang: lang.bcp47,
-  langCode: lang.code,
-  provider: 'tts',
-}));
+const EDGE_VOICE_BY_LANG = {
+  en: 'en-US-AndrewNeural',
+  hi: 'hi-IN-MadhurNeural',
+  es: 'es-ES-AlvaroNeural',
+  fr: 'fr-FR-HenriNeural',
+  de: 'de-DE-ConradNeural',
+  pt: 'pt-BR-AntonioNeural',
+  it: 'it-IT-DiegoNeural',
+  ar: 'ar-SA-HamedNeural',
+  ur: 'ur-PK-AsadNeural',
+  bn: 'bn-IN-BashkarNeural',
+  ta: 'ta-IN-ValluvarNeural',
+  te: 'te-IN-MohanNeural',
+  mr: 'mr-IN-ManoharNeural',
+  gu: 'gu-IN-NiranjanNeural',
+  kn: 'kn-IN-GaganNeural',
+  ml: 'ml-IN-MidhunNeural',
+  ja: 'ja-JP-KeitaNeural',
+  ko: 'ko-KR-InJoonNeural',
+  zh: 'zh-CN-YunxiNeural',
+  ru: 'ru-RU-DmitryNeural',
+  tr: 'tr-TR-AhmetNeural',
+  id: 'id-ID-ArdiNeural',
+  nl: 'nl-NL-MaartenNeural',
+  th: 'th-TH-NiwatNeural',
+  vi: 'vi-VN-NamMinhNeural',
+};
+
+const FEATURED_EDGE_VOICES = [
+  {
+    name: 'edge:en-US-AndrewNeural',
+    label: 'Studio Male · Calm & Warm (English US)',
+    lang: 'en-US',
+    langCode: 'en',
+    gender: 'male',
+    provider: 'edge',
+  },
+  {
+    name: 'edge:en-IN-PrabhatNeural',
+    label: 'Studio Male · Clear Indian English',
+    lang: 'en-IN',
+    langCode: 'en',
+    gender: 'male',
+    provider: 'edge',
+  },
+  {
+    name: 'edge:en-GB-RyanNeural',
+    label: 'Studio Male · British English',
+    lang: 'en-GB',
+    langCode: 'en',
+    gender: 'male',
+    provider: 'edge',
+  },
+  {
+    name: 'edge:en-US-AvaNeural',
+    label: 'Studio Female · Warm & Clear (English US)',
+    lang: 'en-US',
+    langCode: 'en',
+    gender: 'female',
+    provider: 'edge',
+  },
+  {
+    name: 'edge:hi-IN-MadhurNeural',
+    label: 'Studio Male · Hindi (हिन्दी)',
+    lang: 'hi-IN',
+    langCode: 'hi',
+    gender: 'male',
+    provider: 'edge',
+  },
+  {
+    name: 'edge:hi-IN-SwaraNeural',
+    label: 'Studio Female · Hindi (हिन्दी)',
+    lang: 'hi-IN',
+    langCode: 'hi',
+    gender: 'female',
+    provider: 'edge',
+  },
+];
+
+const FEATURED_NAMES = new Set(FEATURED_EDGE_VOICES.map((v) => v.name));
+
+const MULTI_LANG_VOICES = [
+  ...FEATURED_EDGE_VOICES,
+  ...SUPPORTED_LANGUAGES.map((lang) => {
+    const edgeVoice = EDGE_VOICE_BY_LANG[lang.code];
+    if (edgeVoice) {
+      const name = `edge:${edgeVoice}`;
+      if (FEATURED_NAMES.has(name)) return null;
+      return {
+        name,
+        label: `Studio Male · ${lang.name} (${lang.nativeName})`,
+        lang: lang.bcp47,
+        langCode: lang.code,
+        gender: 'male',
+        provider: 'edge',
+      };
+    }
+    return {
+      name: `tts:${lang.code}`,
+      label: `AI Multilingual (${lang.name} · ${lang.nativeName})`,
+      lang: lang.bcp47,
+      langCode: lang.code,
+      provider: 'tts',
+    };
+  }).filter(Boolean),
+];
 
 let cachedWindowsVoices = null;
 
@@ -143,10 +243,38 @@ async function synthesizeMultilingualClips(lines, langCode) {
   return { clips, provider: 'tts', lang: langInfo.code };
 }
 
+async function synthesizeEdgeClips(lines, voiceName, langCode) {
+  const tts = new MsEdgeTTS({ connectionTimeoutMs: 8000, synthesisTimeoutMs: 15000 });
+  try {
+    await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    const clips = [];
+    for (const line of lines) {
+      const { audioStream } = tts.toStream(line.replace(/\s+/g, ' ').trim(), {
+        pitch: '-3Hz',
+        rate: '+4%',
+      });
+      const chunks = [];
+      for await (const chunk of audioStream) {
+        chunks.push(chunk);
+      }
+      const buf = Buffer.concat(chunks);
+      if (!buf.length) throw new Error('Empty Edge TTS audio clip');
+      clips.push(buf.toString('base64'));
+    }
+    return { clips, provider: 'edge', lang: langCode };
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      // Ignore socket cleanup errors.
+    }
+  }
+}
+
 export function registerLocalSpeech(app) {
   app.get('/api/local-reel/voices', async (_request, response) => {
     const windowsVoices = await getWindowsVoices();
-    const voices = [...windowsVoices, ...MULTI_LANG_VOICES];
+    const voices = [...MULTI_LANG_VOICES, ...windowsVoices];
     return response.json({ voices });
   });
 
@@ -158,27 +286,48 @@ export function registerLocalSpeech(app) {
       return response.status(400).json({ error: 'Choose a voice and enter three short voiceover lines.' });
     }
 
-    const requestedLang = getLanguageInfo(lang || (voice.startsWith('tts:') ? voice.slice(4) : 'en'));
+    const prefixCode = voice.startsWith('tts:')
+      ? voice.slice(4)
+      : voice.startsWith('edge:')
+        ? voice.slice(5).split('-')[0]
+        : '';
+    const requestedLang = getLanguageInfo(lang || prefixCode || 'en');
+
+    if (voice.startsWith('edge:')) {
+      const edgeVoiceName = voice.slice(5);
+      try {
+        const result = await synthesizeEdgeClips(lines, edgeVoiceName, requestedLang.code);
+        return response.json(result);
+      } catch (err) {
+        console.warn('Edge TTS fallback triggered:', err?.message || err);
+        try {
+          const result = await synthesizeMultilingualClips(lines, requestedLang.code);
+          return response.json(result);
+        } catch {
+          return response.status(503).json({
+            error: `Could not synthesize ${requestedLang.name} studio narration right now. Please try again.`,
+          });
+        }
+      }
+    }
 
     if (voice.startsWith('tts:')) {
       const voiceLang = voice.slice(4) || requestedLang.code;
+      const edgeVoiceName = EDGE_VOICE_BY_LANG[voiceLang];
+      if (edgeVoiceName) {
+        try {
+          const result = await synthesizeEdgeClips(lines, edgeVoiceName, voiceLang);
+          return response.json(result);
+        } catch {
+          // Fall back to Google TTS below.
+        }
+      }
       try {
         const result = await synthesizeMultilingualClips(lines, voiceLang);
         return response.json(result);
       } catch {
-        // Offline fallback: use an installed Windows voice if available.
-        const winVoices = await getWindowsVoices();
-        if (winVoices.length > 0) {
-          try {
-            const matching = winVoices.find((v) => v.langCode === voiceLang) || winVoices[0];
-            const fallbackResult = await windowsSpeech({ action: 'narrate', voice: matching.name, lines });
-            return response.json({ ...fallbackResult, provider: 'windows-fallback' });
-          } catch {
-            // Fall through to 503.
-          }
-        }
         return response.status(503).json({
-          error: `Could not synthesize ${requestedLang.name} narration right now. Check internet access or choose an installed Windows voice.`,
+          error: `Could not synthesize ${requestedLang.name} narration right now. Check internet access or choose another voice.`,
         });
       }
     }
@@ -187,13 +336,21 @@ export function registerLocalSpeech(app) {
       const result = await windowsSpeech({ action: 'narrate', voice, lines });
       return response.json({ ...result, provider: 'windows' });
     } catch {
-      // Fallback to multilingual TTS if Windows voice fails.
+      const edgeVoiceName = EDGE_VOICE_BY_LANG[requestedLang.code];
+      if (edgeVoiceName) {
+        try {
+          const result = await synthesizeEdgeClips(lines, edgeVoiceName, requestedLang.code);
+          return response.json(result);
+        } catch {
+          // Fall through to Google TTS.
+        }
+      }
       try {
         const result = await synthesizeMultilingualClips(lines, requestedLang.code);
         return response.json(result);
       } catch {
         return response.status(503).json({
-          error: 'Local narration failed. Choose an installed Windows voice or an AI Multilingual voice and try again.',
+          error: 'Local narration failed. Choose a Studio Male/Female voice and try again.',
         });
       }
     }

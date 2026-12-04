@@ -114,13 +114,14 @@ export async function generateHostedShots(reel, presenter, product, firstClip, m
   try {
     const item = await loadShot(data.productVideo);
     if (talk) {
-      talk.video.playbackRate = Math.max(0.65, Math.min(1.25, (talk.video.duration || driveSeconds) / firstSceneLength));
+      talk.video.playbackRate = Math.max(0.7, Math.min(1.18, (talk.video.duration || driveSeconds) / firstSceneLength));
     }
-    item.video.playbackRate = 0.72;
+    item.video.playbackRate = 0.78;
     item.video.loop = false;
     return {
       presenter: talk ? talk.video : presenter,
       product: item.video,
+      productStill: product,
       presenterIsVideo: Boolean(talk),
       productIsVideo: true,
       mouth: talk ? null : mouth,

@@ -141,7 +141,7 @@ export function paintFrame(ctx, reel, assets, clips, time) {
   const elapsed = time - clip.startsAt;
   const unit = Math.min(width, height);
 
-  const shotPlan = buildShotPlan(reel.duration);
+  const shotPlan = buildShotPlan(reel.duration, reel.scenes[0]?.end);
   const beatIndex = Math.max(0, shotPlan.findLastIndex((b) => b.start <= time));
   const beat = shotPlan[beatIndex];
   const beatProgress = Math.max(0, Math.min(1, (time - beat.start) / Math.max(0.2, beat.end - beat.start)));
@@ -151,6 +151,10 @@ export function paintFrame(ctx, reel, assets, clips, time) {
 
   const fullBox = { x: 0, y: 0, w: width, h: height };
   const level = speechLevel(clip, elapsed * clip.speed);
+
+  const productMedia = (assets.productIsVideo && !assets.product.ended && beat.kind === 'product-wide')
+    ? assets.product
+    : (assets.productStill || assets.product);
 
   if (beat.kind === 'presenter-hero' || beat.kind === 'presenter-outro') {
     const zoom = assets.presenterIsVideo ? 1.01 + beatProgress * 0.03 : 1.02 + beatProgress * 0.035;
@@ -163,7 +167,7 @@ export function paintFrame(ctx, reel, assets, clips, time) {
       const thumbW = Math.round(width * 0.28);
       const thumbH = Math.round(thumbW * 1.15);
       const thumbBox = { x: width - thumbW - Math.round(unit * 0.05), y: Math.round(unit * 0.12), w: thumbW, h: thumbH };
-      drawMediaInBox(ctx, assets.product, thumbBox, 1.08 + beatProgress * 0.06, 0, 0, 16);
+      drawMediaInBox(ctx, productMedia, thumbBox, 1.08 + beatProgress * 0.06, 0, 0, 16);
       ctx.save();
       drawRoundedRectPath(ctx, thumbBox.x, thumbBox.y, thumbBox.w, thumbBox.h, 16);
       ctx.lineWidth = 3;
@@ -172,19 +176,20 @@ export function paintFrame(ctx, reel, assets, clips, time) {
       ctx.restore();
     }
   } else if (beat.kind === 'product-wide') {
-    const zoom = assets.productIsVideo ? 1.02 + beatProgress * 0.08 : 1.06 + beatProgress * 0.12;
-    const hOff = (beatProgress - 0.5) * (unit * 0.055);
-    drawMediaInBox(ctx, assets.product, fullBox, zoom, hOff);
+    const useVideo = assets.productIsVideo && !assets.product.ended;
+    const zoom = useVideo ? 1.02 + beatProgress * 0.05 : 1.06 + beatProgress * 0.10;
+    const hOff = (beatProgress - 0.5) * (unit * 0.045);
+    drawMediaInBox(ctx, useVideo ? assets.product : productMedia, fullBox, zoom, hOff);
   } else if (beat.kind === 'product-macro') {
-    const zoom = assets.productIsVideo ? 1.26 + beatProgress * 0.12 : 1.32 + beatProgress * 0.14;
-    const hOff = (0.5 - beatProgress) * (unit * 0.09);
-    const vOff = -unit * 0.04;
-    drawMediaInBox(ctx, assets.product, fullBox, zoom, hOff, vOff);
+    const zoom = 1.28 + beatProgress * 0.12;
+    const hOff = (0.5 - beatProgress) * (unit * 0.08);
+    const vOff = -unit * 0.03;
+    drawMediaInBox(ctx, productMedia, fullBox, zoom, hOff, vOff);
     drawLightSweep(ctx, fullBox, beatProgress);
   } else if (beat.kind === 'product-reveal') {
-    const zoom = assets.productIsVideo ? 1.18 - beatProgress * 0.14 : 1.24 - beatProgress * 0.16;
+    const zoom = 1.22 - beatProgress * 0.14;
     const hOff = (beatProgress - 0.5) * (unit * 0.04);
-    drawMediaInBox(ctx, assets.product, fullBox, zoom, hOff);
+    drawMediaInBox(ctx, productMedia, fullBox, zoom, hOff);
     drawLightSweep(ctx, fullBox, beatProgress);
   } else if (beat.kind === 'dual-split') {
     const isLandscape = width > height;
@@ -199,12 +204,12 @@ export function paintFrame(ctx, reel, assets, clips, time) {
     if (assets.mouth && !assets.presenterIsVideo) {
       drawMouth(ctx, assets.mouth, pPlace, level);
     }
-    drawMediaInBox(ctx, assets.product, boxB, 1.06 + beatProgress * 0.08, (beatProgress - 0.5) * 18);
+    drawMediaInBox(ctx, productMedia, boxB, 1.06 + beatProgress * 0.08, (beatProgress - 0.5) * 18);
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     if (isLandscape) ctx.fillRect(width / 2 - 1.5, 0, 3, height);
     else ctx.fillRect(0, height * 0.48 - 1.5, width, 3);
   } else if (beat.kind === 'split-cta') {
-    drawMediaInBox(ctx, assets.product, fullBox, 1.06 + beatProgress * 0.07, (0.5 - beatProgress) * 20);
+    drawMediaInBox(ctx, productMedia, fullBox, 1.06 + beatProgress * 0.07, (0.5 - beatProgress) * 18);
     drawLightSweep(ctx, fullBox, beatProgress);
     const pipW = Math.round(width * 0.30);
     const pipH = Math.round(pipW * 1.22);
@@ -316,15 +321,56 @@ async function loadNarration(reel, voice, audio) {
   if (!response.ok || data?.clips?.length !== reel.scenes.length) {
     throw new Error(data?.error || 'Start the local API server to generate narration.');
   }
-  return Promise.all(data.clips.map(async (encoded, index) => {
-    const buffer = await audio.decodeAudioData(Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)).buffer);
-    const { start, end } = reel.scenes[index];
-    const speed = Math.min(1.45, Math.max(1, buffer.duration / (end - start - 0.28)));
-    return {
-      buffer, speed, startsAt: start + 0.12, duration: buffer.duration / speed,
-      samples: buffer.getChannelData(0), sampleRate: buffer.sampleRate, length: buffer.length,
-    };
+  const rawBuffers = await Promise.all(data.clips.map(async (encoded) => {
+    const raw = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)).buffer;
+    return audio.decodeAudioData(raw);
   }));
+
+  // Schedule clips strictly sequentially so two voices NEVER overlap,
+  // and keep speed near 1.0x so the voice never becomes high-pitched or harsh.
+  const gapSeconds = 0.18;
+  const startMargin = 0.14;
+  const endMargin = 0.14;
+  const availableSpeech = Math.max(3, reel.duration - startMargin - endMargin - gapSeconds * (rawBuffers.length - 1));
+  const totalRaw = rawBuffers.reduce((sum, b) => sum + b.duration, 0);
+  const globalSpeed = totalRaw <= availableSpeech ? 1 : Math.min(1.16, totalRaw / availableSpeech);
+
+  let cursor = startMargin;
+  const clips = rawBuffers.map((buffer, index) => {
+    const remainingClips = rawBuffers.length - index - 1;
+    const reserveAfter = remainingClips * (0.8 + gapSeconds) + endMargin;
+    const maxSlot = Math.max(0.8, reel.duration - cursor - reserveAfter);
+    const naturalDur = buffer.duration / globalSpeed;
+    const playDuration = Math.min(naturalDur, maxSlot);
+    const startsAt = cursor;
+    cursor += playDuration + gapSeconds;
+    return {
+      buffer,
+      speed: globalSpeed,
+      startsAt,
+      duration: playDuration,
+      samples: buffer.getChannelData(0),
+      sampleRate: buffer.sampleRate,
+      length: buffer.length,
+    };
+  });
+
+  // Align scene & caption windows to the actual sequential clip windows so captions stay synced.
+  const syncedScenes = reel.scenes.map((scene, index) => {
+    const clip = clips[index];
+    const nextClip = clips[index + 1];
+    const start = index === 0 ? 0 : Math.max(0, clip.startsAt - gapSeconds * 0.5);
+    const end = nextClip ? Math.max(start + 0.5, nextClip.startsAt - gapSeconds * 0.5) : reel.duration;
+    const span = Math.max(0.5, end - start);
+    const captions = scene.captions.map((cap, capIdx) => ({
+      start: start + (capIdx / scene.captions.length) * span,
+      end: start + ((capIdx + 1) / scene.captions.length) * span,
+      text: cap.text,
+    }));
+    return { ...scene, start, end, captions };
+  });
+
+  return { clips, syncedReel: { ...reel, scenes: syncedScenes } };
 }
 
 export async function renderLocalReel({ reel, presenter, product, mouth, voice, useHosted, presenterStyle = 'calm', onStage, onProgress }) {
@@ -342,12 +388,13 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
   let shots;
   try {
     await audio.resume();
-    onStage?.('Preparing photos and voiceover in parallel…');
-    const [loadedPresenter, loadedProduct, clips] = await Promise.all([
+    onStage?.('Preparing photos and studio voiceover in parallel…');
+    const [loadedPresenter, loadedProduct, narration] = await Promise.all([
       loadPhoto(presenter),
       loadPhoto(product),
       loadNarration(reel, voice, audio),
     ]);
+    const { clips, syncedReel } = narration;
     presenterPhoto = loadedPresenter;
     productPhoto = loadedProduct;
 
@@ -357,24 +404,48 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
           ? 'Generating crisp AI product video (keeping presenter face sharp)…'
           : 'Generating calm presenter & product AI video clips in parallel…'
       );
-      shots = await generateHostedShots(reel, presenterPhoto, productPhoto, clips[0], mouth, presenterStyle, onStage);
+      shots = await generateHostedShots(syncedReel, presenterPhoto, productPhoto, clips[0], mouth, presenterStyle, onStage);
     }
 
-    onStage?.(`Recording ${reel.duration}s video with narration and captions…`);
+    onStage?.(`Recording ${syncedReel.duration}s video with studio narration and captions…`);
     const assets = shots || {
       presenter: presenterPhoto,
       product: productPhoto,
+      productStill: productPhoto,
       presenterIsVideo: false,
       productIsVideo: false,
       mouth,
     };
 
     const canvas = document.createElement('canvas');
-    const format = reelFormats[reel.aspectRatio] || reelFormats[defaultReelAspect];
+    const format = reelFormats[syncedReel.aspectRatio] || reelFormats[defaultReelAspect];
     canvas.width = format.width;
     canvas.height = format.height;
     const ctx = canvas.getContext('2d', { alpha: false });
     const sound = audio.createMediaStreamDestination();
+
+    // Warm vocal EQ chain: softens harsh sibilance (>5kHz) and adds natural body warmth.
+    const warmthFilter = audio.createBiquadFilter();
+    warmthFilter.type = 'lowshelf';
+    warmthFilter.frequency.value = 220;
+    warmthFilter.gain.value = 2.5;
+
+    const deEssFilter = audio.createBiquadFilter();
+    deEssFilter.type = 'highshelf';
+    deEssFilter.frequency.value = 5000;
+    deEssFilter.gain.value = -4.5;
+
+    const compressor = audio.createDynamicsCompressor();
+    compressor.threshold.value = -16;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 3;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.15;
+
+    warmthFilter.connect(deEssFilter);
+    deEssFilter.connect(compressor);
+    compressor.connect(sound);
+
     stream = canvas.captureStream(fps);
     sound.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
     const mimeType = [
@@ -384,8 +455,8 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
     ].find((type) => MediaRecorder.isTypeSupported(type));
     if (!mimeType) throw new Error('This browser cannot record a reel with sound.');
 
-    paintFrame(ctx, reel, assets, clips, 0);
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2200000 });
+    paintFrame(ctx, syncedReel, assets, clips, 0);
+    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2400000 });
     const blob = await new Promise((resolve, reject) => {
       const chunks = [];
       recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
@@ -394,14 +465,28 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
       recorder.start();
 
       const startAt = audio.currentTime + 0.06;
-      const shotPlan = buildShotPlan(reel.duration);
+      const shotPlan = buildShotPlan(syncedReel.duration, syncedReel.scenes[0]?.end);
       let activeBeatIndex = -1;
+      let productVideoStarted = false;
       clips.forEach((clip) => {
         const source = audio.createBufferSource();
+        const gain = audio.createGain();
+        const clipStart = startAt + clip.startsAt;
+        const clipStop = clipStart + clip.duration;
+        const fadeInEnd = Math.min(clipStop, clipStart + 0.02);
+        const fadeOutStart = Math.max(clipStart, clipStop - 0.10);
+
         source.buffer = clip.buffer;
         source.playbackRate.value = clip.speed;
-        source.connect(sound);
-        source.start(startAt + clip.startsAt);
+        gain.gain.setValueAtTime(0.001, clipStart);
+        gain.gain.linearRampToValueAtTime(1, fadeInEnd);
+        gain.gain.setValueAtTime(1, fadeOutStart);
+        gain.gain.linearRampToValueAtTime(0.001, clipStop);
+
+        source.connect(gain);
+        gain.connect(warmthFilter);
+        source.start(clipStart);
+        source.stop(clipStop + 0.02);
       });
 
       function tick() {
@@ -413,13 +498,12 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
             const beat = shotPlan[beatIndex];
             const beatLen = Math.max(1, beat.end - beat.start);
             const needsPresenter = ['presenter-hero', 'presenter-outro', 'dual-split', 'split-cta'].includes(beat.kind);
-            const needsProduct = beat.kind !== 'presenter-hero';
 
             if (shots.presenterIsVideo) {
               if (needsPresenter) {
                 const dur = shots.presenter.duration || 3.5;
-                shots.presenter.currentTime = beat.kind === 'presenter-hero' ? 0 : Math.min(0.4, dur * 0.15);
-                shots.presenter.playbackRate = Math.max(0.6, Math.min(1.25, dur / beatLen));
+                shots.presenter.currentTime = beat.kind === 'presenter-hero' ? 0 : Math.min(0.3, dur * 0.1);
+                shots.presenter.playbackRate = Math.max(0.68, Math.min(1.18, dur / beatLen));
                 shots.presenter.play().catch(() => {});
               } else {
                 shots.presenter.pause();
@@ -427,26 +511,21 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
             }
 
             if (shots.productIsVideo) {
-              if (needsProduct) {
+              if (beat.kind === 'product-wide' && !productVideoStarted) {
+                productVideoStarted = true;
                 const dur = shots.product.duration || 3.5;
-                if (beat.kind === 'product-macro') {
-                  shots.product.currentTime = Math.min(dur * 0.28, 1.0);
-                } else if (beat.kind === 'product-reveal') {
-                  shots.product.currentTime = Math.min(dur * 0.45, 1.4);
-                } else {
-                  shots.product.currentTime = 0;
-                }
-                shots.product.playbackRate = Math.max(0.55, Math.min(1.2, (dur - shots.product.currentTime) / beatLen));
+                shots.product.currentTime = 0;
+                shots.product.playbackRate = Math.max(0.68, Math.min(1.05, dur / beatLen));
                 shots.product.play().catch(() => {});
-              } else {
+              } else if (beat.kind !== 'product-wide') {
                 shots.product.pause();
               }
             }
           }
         }
-        paintFrame(ctx, reel, assets, clips, Math.min(elapsed, reel.duration - 0.001));
-        onProgress?.(Math.min(1, elapsed / reel.duration));
-        if (elapsed >= reel.duration) {
+        paintFrame(ctx, syncedReel, assets, clips, Math.min(elapsed, syncedReel.duration - 0.001));
+        onProgress?.(Math.min(1, elapsed / syncedReel.duration));
+        if (elapsed >= syncedReel.duration) {
           if (recorder.state === 'recording') recorder.stop();
           return false;
         }
@@ -465,7 +544,7 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
       animation = requestAnimationFrame(paint);
       deadline = setTimeout(() => {
         if (recorder.state === 'recording') recorder.stop();
-      }, (reel.duration + 6) * 1000);
+      }, (syncedReel.duration + 6) * 1000);
     });
 
     if (blob.size === 0) throw new Error('The browser returned an empty video file.');
