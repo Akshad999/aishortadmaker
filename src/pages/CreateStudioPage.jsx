@@ -66,7 +66,7 @@ function pickBestVoiceForLanguage(voiceList, langCode) {
   return (edgeMale || edgeAny || exactTts || winMatch || voiceList[0]).name;
 }
 
-export default function CreateStudioPage({ initialReelScript, onAddGeneration, onShadeChange }) {
+export default function CreateStudioPage({ initialReelScript, user, onRequireAuth, onAddGeneration, onShadeChange }) {
   const adBotRef = useRef(null);
   const adBotId = useId();
   const [activePanel, setActivePanel] = useState('script');
@@ -294,6 +294,11 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
   async function generate(event) {
     event.preventDefault();
     if (rendering) return;
+    if (!user?.token) {
+      setError('Please sign in with your account before generating a video.');
+      onRequireAuth?.();
+      return;
+    }
     const useHosted = event.nativeEvent.submitter?.value !== 'preview';
     if (!productName.trim() || !presenter || !product || !voice || (!useHosted && !mouth)) {
       setError(useHosted
@@ -310,7 +315,16 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
       setProgress(0);
       setStage('Preparing photos and narration…');
       const file = await renderLocalReel({
-        reel, presenter, product, mouth, voice, useHosted, presenterStyle, onStage: setStage, onProgress: setProgress,
+        reel,
+        presenter,
+        product,
+        mouth,
+        voice,
+        useHosted,
+        presenterStyle,
+        authToken: user.token,
+        onStage: setStage,
+        onProgress: setProgress,
       });
       const renderSource = useHosted ? 'hosted' : 'preview';
       setVideo({ ...file, renderSource, duration, aspectRatio, lang });
@@ -329,6 +343,9 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
         setStorageNote('The reel is ready to download. This browser could not save it to My Generations.');
       }
     } catch (renderError) {
+      if (renderError?.status === 401) {
+        onRequireAuth?.();
+      }
       setError(renderError.message);
     } finally {
       setProgress(null);
@@ -586,6 +603,18 @@ export default function CreateStudioPage({ initialReelScript, onAddGeneration, o
             />
           </div>
           <p className="text-xs text-slate-600">AI video sends both photos to Hugging Face Spaces. With a free-account token set, it can also send the presenter clip and narration for lip sync. Queues can take a few minutes.</p>
+          {!user?.token && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900">
+              <span>Sign in to your account to generate AI videos or export reels.</span>
+              <button
+                type="button"
+                onClick={() => onRequireAuth?.()}
+                className="rounded-full bg-slate-900 px-3.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                Sign in
+              </button>
+            </div>
+          )}
           <button type="submit" value="hosted" disabled={!voice || rendering} className="mr-2 inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer">
             <Film className="h-4 w-4" aria-hidden="true" />
             Generate AI video

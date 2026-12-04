@@ -283,6 +283,8 @@ app.delete('/api/generations/:id', async (req, res) => {
 
 // 2. VIDEO GENERATOR ROUTE
 app.post('/api/generate-video', async (req, res) => {
+  const auth = await requireAuthUser(req, res);
+  if (!auth) return;
   const { image, prompt } = req.body || {};
   if (typeof image !== 'string' || !image.trim()) {
     return res.status(400).json({ error: 'Choose a product image first.' });

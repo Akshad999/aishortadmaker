@@ -1,4 +1,5 @@
 import Replicate from 'replicate';
+import { getSessionUser } from './userStore.js';
 
 const motionSpace = 'https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space';
 const backupMotionSpace = 'https://prithivmlmods-wan2-2-fast.hf.space';
@@ -269,6 +270,12 @@ export function registerHostedVideo(app) {
     const origin = req.get('origin');
     if (origin && origin !== req.protocol + '://' + req.get('host')) {
       return res.status(403).json({ error: 'Open the video studio from the AdMaker app.' });
+    }
+    const authHeader = req.get('authorization') || '';
+    const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const sessionUser = tokenMatch ? await getSessionUser(tokenMatch[1].trim()) : null;
+    if (!sessionUser) {
+      return res.status(401).json({ error: 'Please sign in with your account to generate AI videos.' });
     }
     const { productName, presenter, product, speech, presenterStyle, lines } = req.body || {};
     const style = presenterStyle === 'friendly' || presenterStyle === 'preserve' ? presenterStyle : 'calm';

@@ -244,6 +244,8 @@ export default function App() {
           <CreateStudioPage
             key={studioRevision}
             initialReelScript={reelScript}
+            user={user}
+            onRequireAuth={() => handleOpenAuth('signin')}
             onAddGeneration={handleAddGeneration}
             onShadeChange={setGlassShade}
           />

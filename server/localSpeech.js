@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { SUPPORTED_LANGUAGES, getLanguageInfo } from '../src/utils/languages.js';
+import { getSessionUser } from './userStore.js';
 
 const windowsSpeechCommand = `
 $ErrorActionPreference = 'Stop'
@@ -279,6 +280,13 @@ export function registerLocalSpeech(app) {
   });
 
   app.post('/api/local-reel/narration', async (request, response) => {
+    const authHeader = request.get('authorization') || '';
+    const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const sessionUser = tokenMatch ? await getSessionUser(tokenMatch[1].trim()) : null;
+    if (!sessionUser) {
+      return response.status(401).json({ error: 'Please sign in with your account to generate video narration.' });
+    }
+
     const { voice, lines, lang } = request.body || {};
     if (typeof voice !== 'string' || !voice.trim() || voice.length > 128
       || !Array.isArray(lines) || lines.length !== 3

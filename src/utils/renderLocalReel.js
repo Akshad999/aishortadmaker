@@ -306,10 +306,12 @@ async function loadPhoto(source) {
   return createImageBitmap(blob);
 }
 
-async function loadNarration(reel, voice, audio) {
+async function loadNarration(reel, voice, audio, authToken = '') {
+  const headers = { 'Content-Type': 'application/json' };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
   const response = await fetch('/api/local-reel/narration', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({
       voice,
       lang: reel.lang,
@@ -319,7 +321,9 @@ async function loadNarration(reel, voice, audio) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || data?.clips?.length !== reel.scenes.length) {
-    throw new Error(data?.error || 'Start the local API server to generate narration.');
+    const err = new Error(data?.error || 'Start the local API server to generate narration.');
+    err.status = response.status;
+    throw err;
   }
   const rawBuffers = await Promise.all(data.clips.map(async (encoded) => {
     const raw = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)).buffer;
@@ -373,7 +377,7 @@ async function loadNarration(reel, voice, audio) {
   return { clips, syncedReel: { ...reel, scenes: syncedScenes } };
 }
 
-export async function renderLocalReel({ reel, presenter, product, mouth, voice, useHosted, presenterStyle = 'calm', onStage, onProgress }) {
+export async function renderLocalReel({ reel, presenter, product, mouth, voice, useHosted, presenterStyle = 'calm', authToken = '', onStage, onProgress }) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
     throw new Error('Open Create Studio in Chrome or Edge to export a video.');
   }
@@ -392,7 +396,7 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
     const [loadedPresenter, loadedProduct, narration] = await Promise.all([
       loadPhoto(presenter),
       loadPhoto(product),
-      loadNarration(reel, voice, audio),
+      loadNarration(reel, voice, audio, authToken),
     ]);
     const { clips, syncedReel } = narration;
     presenterPhoto = loadedPresenter;
@@ -404,7 +408,7 @@ export async function renderLocalReel({ reel, presenter, product, mouth, voice, 
           ? 'Generating crisp AI product video (keeping presenter face sharp)…'
           : 'Generating calm presenter & product AI video clips in parallel…'
       );
-      shots = await generateHostedShots(syncedReel, presenterPhoto, productPhoto, clips[0], mouth, presenterStyle, onStage);
+      shots = await generateHostedShots(syncedReel, presenterPhoto, productPhoto, clips[0], mouth, presenterStyle, onStage, authToken);
     }
 
     onStage?.(`Recording ${syncedReel.duration}s video with studio narration and captions…`);

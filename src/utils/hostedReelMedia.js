@@ -78,7 +78,7 @@ async function loadShot(data) {
   }
 }
 
-export async function generateHostedShots(reel, presenter, product, firstClip, mouth, presenterStyle = 'calm', onStage) {
+export async function generateHostedShots(reel, presenter, product, firstClip, mouth, presenterStyle = 'calm', onStage, authToken = '') {
   const firstSceneLength = reel.scenes[0].end;
   const presenterB64 = photoData(presenter);
   const productB64 = photoData(product);
@@ -89,9 +89,11 @@ export async function generateHostedShots(reel, presenter, product, firstClip, m
   if (data) {
     onStage?.('Reusing cached AI video clips…');
   } else {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
     const response = await fetch('/api/hosted-reel/shots', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         productName: reel.productName,
         presenter: presenterB64,
@@ -105,7 +107,9 @@ export async function generateHostedShots(reel, presenter, product, firstClip, m
     });
     data = await response.json().catch(() => null);
     if (!response.ok || (!data?.preservePresenter && !data?.presenterVideo) || !data?.productVideo) {
-      throw new Error(data?.error || 'The hosted AI video service did not return the generated clips.');
+      const err = new Error(data?.error || 'The hosted AI video service did not return the generated clips.');
+      err.status = response.status;
+      throw err;
     }
     shotCache.set(cacheKey, data);
   }
