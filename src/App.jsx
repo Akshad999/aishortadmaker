@@ -21,19 +21,13 @@ export default function App() {
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('ai_short_ad_maker_user');
-      return saved ? JSON.parse(saved) : {
-        name: 'Alex Rivett',
-        email: 'alex@creator.io',
-        plan: 'Free Plan',
-        credits: 20
-      };
+      const parsed = saved ? JSON.parse(saved) : null;
+      if (!parsed || parsed.email === 'alex@creator.io') {
+        return null;
+      }
+      return parsed;
     } catch {
-      return {
-        name: 'Alex Rivett',
-        email: 'alex@creator.io',
-        plan: 'Free Plan',
-        credits: 20
-      };
+      return null;
     }
   });
 
@@ -112,6 +106,8 @@ export default function App() {
         if (meRes.ok) {
           const meData = await meRes.json().catch(() => null);
           if (meData?.user) setUser(meData.user);
+        } else if (meRes.status === 401) {
+          setUser(null);
         }
         if (genRes.ok) {
           const genData = await genRes.json().catch(() => null);
